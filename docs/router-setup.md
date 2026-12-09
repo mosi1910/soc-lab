@@ -13,7 +13,7 @@ Turn a plain Ubuntu Server into a segmented, policy-driven router controlling WA
 
 ---
 
-## 🔌 Step 01 — Identify Network Interfaces
+## 🔌 Step 01 - Identify Network Interfaces
 
 After booting the VM, verify all interfaces:
 
@@ -32,7 +32,7 @@ Unconfigured interfaces will show `state DOWN`.
 
 ---
 
-## 🧱 Step 02 — Assign Static IPs
+## 🧱 Step 02 - Assign Static IPs
 
 Edit Netplan configuration:
 
@@ -47,7 +47,7 @@ network:
   version: 2
   ethernets:
 
-    ens33:                        # NAT — Internet
+    ens33:                        # NAT - Internet
       dhcp4: true
 
     ens34:                        # WAN zone (Kali attacker)
@@ -72,7 +72,7 @@ ip addr show
 
 ---
 
-## 🔁 Step 03 — Enable IP Forwarding
+## 🔁 Step 03 - Enable IP Forwarding
 
 Enable routing functionality:
 
@@ -101,7 +101,7 @@ cat /proc/sys/net/ipv4/ip_forward
 
 ---
 
-## 🔥 Step 04 — Configure iptables Firewall
+## 🔥 Step 04 - Configure iptables Firewall
 
 ### 🔐 Security Policy Overview
 

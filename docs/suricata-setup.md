@@ -28,7 +28,7 @@ Update the following sections:
 ```yaml
 vars:
   address-groups:
-    # Define what "home" means — your LAN and DMZ
+    # Define what "home" means - your LAN and DMZ
     HOME_NET: "[192.168.10.0/24,10.10.10.0/24]"
 
 af-packet:
@@ -56,7 +56,7 @@ sudo tail -f /var/log/suricata/fast.log
 
 ---
 
-## 🧪 Step 03 — Custom Detection Rules
+## 🧪 Step 03 - Custom Detection Rules
 
 Add the following rules to your local rules file (typically `/etc/suricata/rules/local.rules`):
 
