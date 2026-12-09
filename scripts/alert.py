@@ -1,11 +1,18 @@
-import json, time, sqlite3, threading, requests, hashlib
+import hashlib
+import os
+import sqlite3
+import threading
+import time
+from html import escape
+
+import requests
 from datetime import datetime
 from queue import Queue
 
 TELEGRAM_TOKEN = ""
 CHAT_ID        = ""
-SURICATA_LOG   = "/var/log/suricata/fast.log"
-DB_FILE        = "alerts.db"
+SURICATA_LOG = "/var/log/suricata/fast.log"
+DB_FILE = "alerts.db"
 
 # Queue for async sending
 msg_queue = Queue()
@@ -23,45 +30,47 @@ def init_db():
     conn.commit()
     conn.close()
 
-def is_dup(h):
+def save_new_alert(alert_hash, line):
     conn = sqlite3.connect(DB_FILE)
-    r = conn.execute("SELECT id FROM alerts WHERE hash=?", (h,)).fetchone()
-    conn.close()
-    return r is not None
+    try:
+        inserted = conn.execute(
+            "INSERT OR IGNORE INTO alerts VALUES(NULL,?,?,?,?)",
+            (alert_hash, "suricata", line, datetime.now().isoformat()),
+        ).rowcount == 1
+        conn.commit()
+        return inserted
+    finally:
+        conn.close()
 
-def save(h, src, msg):
-    conn = sqlite3.connect(DB_FILE)
-    conn.execute("INSERT OR IGNORE INTO alerts VALUES(NULL,?,?,?,?)",
-                 (h, src, msg, datetime.now().isoformat()))
-    conn.commit()
-    conn.close()
 
 # ------------------ TELEGRAM ------------------ #
 
-def send_worker():
-    url = f"https://api.telegram.org/bot{TELEGRAM_TOKEN}/sendMessage"
-
-    while True:
-        msg = msg_queue.get()
-
-        for attempt in range(3):
-            try:
-                session.post(
-                    url,
-                    data={
-                        "chat_id": CHAT_ID,
-                        "text": msg,
-                        "parse_mode": "HTML"
-                    },
-                    timeout=15
-                )
-                break
-
-            except requests.exceptions.RequestException as e:
-                print(f"[!] Send failed ({attempt+1}/3): {e}")
+def send_alert(token, chat_id, message):
+    url = f"https://api.telegram.org/bot{token}/sendMessage"
+    for attempt in range(1, 4):
+        try:
+            response = session.post(
+                url,
+                data={"chat_id": chat_id, "text": message, "parse_mode": "HTML"},
+                timeout=15,
+            )
+            response.raise_for_status()
+            return
+        except requests.exceptions.RequestException:
+            # Request exceptions can include the bot token in the URL.
+            print(f"[!] Telegram send failed ({attempt}/3)")
+            if attempt < 3:
                 time.sleep(2)
 
-        msg_queue.task_done()
+
+def send_worker(token, chat_id):
+    while True:
+        message = msg_queue.get()
+        try:
+            send_alert(token, chat_id, message)
+        finally:
+            msg_queue.task_done()
+
 
 # ------------------ LOGIC ------------------ #
 
@@ -72,30 +81,30 @@ def severity(line):
     if any(w in l for w in ["ssh","login","telnet"]):     return "🟡 MEDIUM"
     return "🔵 INFO"
 
+def handle_fast_log_line(line):
+    clean = line.strip()
+    if not clean:
+        return
+
+    alert_hash = hashlib.sha256(clean.encode()).hexdigest()
+    if save_new_alert(alert_hash, clean):
+        message = (
+            f"🚨 <b>Suricata Alert</b>\n"
+            f"━━━━━━━━━━━━━━━━━━━\n"
+            f"{severity(clean)}\n"
+            f"⏰ {datetime.now().strftime('%H:%M:%S')}\n"
+            f"<code>{escape(clean[:300])}</code>"
+        )
+        msg_queue.put(message)
+
+
 def watch_suricata():
     with open(SURICATA_LOG) as f:
         f.seek(0, 2)
 
         while True:
             try:
-                line = f.readline()
-
-                if line and line.strip():
-                    clean = line.strip()
-
-                    # Stable hash (fixes duplicate issue)
-                    h = hashlib.sha256(clean.encode()).hexdigest()
-
-                    if not is_dup(h):
-                        msg = (f"🚨 <b>Suricata Alert</b>\n"
-                               f"━━━━━━━━━━━━━━━━━━━\n"
-                               f"{severity(clean)}\n"
-                               f"⏰ {datetime.now().strftime('%H:%M:%S')}\n"
-                               f"<code>{clean[:300]}</code>")
-
-                        msg_queue.put(msg)
-                        save(h, "suricata", clean)
-
+                handle_fast_log_line(f.readline())
                 time.sleep(0.5)
 
             except Exception as e:
@@ -105,10 +114,16 @@ def watch_suricata():
 # ------------------ MAIN ------------------ #
 
 if __name__ == "__main__":
+    token = os.environ.get("TELEGRAM_TOKEN", "").strip()
+    chat_id = os.environ.get("CHAT_ID", "").strip()
+    if not token or not chat_id:
+        raise SystemExit("Set TELEGRAM_TOKEN and CHAT_ID before starting the alert watcher.")
+    with open(SURICATA_LOG):
+        pass
     init_db()
 
     # Start sender thread
-    threading.Thread(target=send_worker, daemon=True).start()
+    threading.Thread(target=send_worker, args=(token, chat_id), daemon=True).start()
 
     # Safe startup message
     msg_queue.put("✅ <b>SOC Alert System Online</b>\n🛡️ Monitoring: Suricata")
