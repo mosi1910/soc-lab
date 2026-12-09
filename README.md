@@ -51,7 +51,7 @@ Each scenario includes:
 * Detection results
 * Alert evidence
 
-📂 See: `attack-simulations/`
+[Open the lab scenarios and evidence](attack-simulations/)
 
 ---
 
@@ -138,7 +138,7 @@ Grafana is used to visualize system-level metrics:
 ```id="struct456"
 soc-lab/
 ├── README.md 
-├── attack-simulation/    # VMware network design
+├── attack-simulations/   # Lab scenarios and evidence
 ├── docs/                 # Configuration & setup documentation
 ├── rules/                # Suricata detection rules   
 ├── screenshots/          # Output & evidence
