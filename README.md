@@ -67,6 +67,47 @@ Example:
 
 ---
 
+## Alerting quickstart
+
+Use the lab's Linux monitoring node with Python 3, Suricata configured to write
+`/var/log/suricata/fast.log`, read access to that file, and outbound HTTPS
+access to Telegram. The [router](docs/router-setup.md),
+[Suricata](docs/suricata-setup.md), and [Cowrie](docs/cowrie-setup.md) guides
+cover the individual lab components.
+
+From the repository root, create a Python environment and configure your lab
+bot token and chat ID. Use a chat where your bot can send messages.
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install requests
+read -rsp 'Telegram bot token: ' TELEGRAM_TOKEN
+echo
+read -rp 'Telegram chat ID: ' CHAT_ID
+export TELEGRAM_TOKEN CHAT_ID
+python scripts/alert.py
+```
+
+Look for **SOC Alert System Online** in Telegram. The watcher then reads new
+`fast.log` lines. Each alert shows the recorded log text, a keyword-based
+severity label, and the time the watcher processed it. Keep the token out of
+source files and logs. SQLite stores the full log lines in `alerts.db` in the
+current directory and suppresses identical lines across restarts.
+
+### Verify with a synthetic alert
+
+Run the test from the same Python environment.
+
+```bash
+python -m unittest discover -s tests -v
+```
+
+The test feeds an identical synthetic `fast.log` line twice and checks that
+the queued alert yields one Telegram request. It uses a temporary SQLite
+database and a mocked HTTP call. The expected message includes **Suricata
+Alert**, **INFO**, and **Synthetic lab event**.
+
 ## 📊 Monitoring
 
 Grafana is used to visualize system-level metrics:
